@@ -1,5 +1,7 @@
 # Customer Segmentation using K-Means Clustering
 
+![Demo](docs/demo.gif)
+
 Flask (Python) backend + HTML/CSS/JS interface.
 
 ## Features
