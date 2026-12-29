@@ -8,6 +8,7 @@ Default logins (change them after first run!):
 """
 import json
 import os
+import secrets
 import sqlite3
 from datetime import datetime
 from functools import wraps
@@ -35,7 +36,21 @@ CLUSTER_COL = "Cluster"
 os.makedirs(DATA_DIR, exist_ok=True)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-in-production")
+
+
+def load_secret_key():
+    """Use SECRET_KEY if set, else a random key kept in data/ so sign-ins survive a restart."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    path = os.path.join(DATA_DIR, "secret_key")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read()
+
+
+app.secret_key = load_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB uploads
 
 
@@ -594,4 +609,4 @@ def reset():
 init_db()
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=5000)
