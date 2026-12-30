@@ -2,9 +2,8 @@
 Customer Segmentation using Clustering (K-Means)
 Flask backend + HTML interface.
 
-Default logins (change them after first run!):
-    admin   / admin123
-    analyst / analyst123
+The first run creates an "admin" login. Its password is ADMIN_PASSWORD, or a
+random one printed in the terminal.
 """
 import json
 import os
@@ -63,6 +62,15 @@ def db():
     return conn
 
 
+def new_password(username):
+    chosen = os.environ.get("ADMIN_PASSWORD") if username == "admin" else None
+    if chosen:
+        return chosen
+    password = secrets.token_urlsafe(12)
+    print(f"New password for '{username}': {password}  (save it, it won't be shown again)", flush=True)
+    return password
+
+
 def init_db():
     with db() as conn:
         conn.execute(
@@ -72,12 +80,20 @@ def init_db():
                    password_hash TEXT NOT NULL,
                    role TEXT NOT NULL DEFAULT 'user')"""
         )
-        defaults = [("admin", "admin123", "admin"), ("analyst", "analyst123", "user")]
-        for u, p, r in defaults:
-            if not conn.execute("SELECT 1 FROM users WHERE username=?", (u,)).fetchone():
+        if not conn.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
+            conn.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES ('admin', ?, 'admin')",
+                (generate_password_hash(new_password("admin")),),
+            )
+        # Older versions created these logins with passwords that are public.
+        for username, published in (("admin", "admin123"), ("analyst", "analyst123")):
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE username=?", (username,)
+            ).fetchone()
+            if row and check_password_hash(row["password_hash"], published):
                 conn.execute(
-                    "INSERT INTO users (username, password_hash, role) VALUES (?,?,?)",
-                    (u, generate_password_hash(p), r),
+                    "UPDATE users SET password_hash=? WHERE username=?",
+                    (generate_password_hash(new_password(username)), username),
                 )
 
 
