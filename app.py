@@ -2,12 +2,12 @@
 Customer Segmentation using Clustering (K-Means)
 Flask backend + HTML interface.
 
-Default logins (change them after first run!):
-    admin   / admin123
-    analyst / analyst123
+The first run creates an "admin" login. Its password is ADMIN_PASSWORD, or a
+random one printed in the terminal.
 """
 import json
 import os
+import secrets
 import sqlite3
 from datetime import datetime
 from functools import wraps
@@ -35,7 +35,21 @@ CLUSTER_COL = "Cluster"
 os.makedirs(DATA_DIR, exist_ok=True)
 
 app = Flask(__name__)
-app.secret_key = os.environ.get("SECRET_KEY", "change-this-secret-key-in-production")
+
+
+def load_secret_key():
+    """Use SECRET_KEY if set, else a random key kept in data/ so sign-ins survive a restart."""
+    if os.environ.get("SECRET_KEY"):
+        return os.environ["SECRET_KEY"]
+    path = os.path.join(DATA_DIR, "secret_key")
+    if not os.path.exists(path):
+        with open(path, "w") as f:
+            f.write(secrets.token_hex(32))
+    with open(path) as f:
+        return f.read()
+
+
+app.secret_key = load_secret_key()
 app.config["MAX_CONTENT_LENGTH"] = 20 * 1024 * 1024  # 20 MB uploads
 
 
@@ -48,6 +62,15 @@ def db():
     return conn
 
 
+def new_password(username):
+    chosen = os.environ.get("ADMIN_PASSWORD") if username == "admin" else None
+    if chosen:
+        return chosen
+    password = secrets.token_urlsafe(12)
+    print(f"New password for '{username}': {password}  (save it, it won't be shown again)", flush=True)
+    return password
+
+
 def init_db():
     with db() as conn:
         conn.execute(
@@ -57,12 +80,20 @@ def init_db():
                    password_hash TEXT NOT NULL,
                    role TEXT NOT NULL DEFAULT 'user')"""
         )
-        defaults = [("admin", "admin123", "admin"), ("analyst", "analyst123", "user")]
-        for u, p, r in defaults:
-            if not conn.execute("SELECT 1 FROM users WHERE username=?", (u,)).fetchone():
+        if not conn.execute("SELECT 1 FROM users WHERE username='admin'").fetchone():
+            conn.execute(
+                "INSERT INTO users (username, password_hash, role) VALUES ('admin', ?, 'admin')",
+                (generate_password_hash(new_password("admin")),),
+            )
+        # Older versions created these logins with passwords that are public.
+        for username, published in (("admin", "admin123"), ("analyst", "analyst123")):
+            row = conn.execute(
+                "SELECT password_hash FROM users WHERE username=?", (username,)
+            ).fetchone()
+            if row and check_password_hash(row["password_hash"], published):
                 conn.execute(
-                    "INSERT INTO users (username, password_hash, role) VALUES (?,?,?)",
-                    (u, generate_password_hash(p), r),
+                    "UPDATE users SET password_hash=? WHERE username=?",
+                    (generate_password_hash(new_password(username)), username),
                 )
 
 
@@ -594,4 +625,4 @@ def reset():
 init_db()
 
 if __name__ == "__main__":
-    app.run(debug=True, port=5000)
+    app.run(debug=os.environ.get("FLASK_DEBUG") == "1", port=5000)

@@ -56,10 +56,7 @@ python app.py
 Open http://127.0.0.1:5000
 
 ## Login credentials
-| Username | Password   |
-|----------|------------|
-| admin    | admin123   |
-| analyst  | analyst123 |
+The first run creates an `admin` login and prints its password in the terminal. To choose it yourself, set `ADMIN_PASSWORD` before the first run.
 
 You can also create accounts from the Register page.
 Set a real secret key before deploying: `set SECRET_KEY=your-secret` (Windows) / `export SECRET_KEY=...`.
